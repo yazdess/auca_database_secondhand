@@ -1,0 +1,97 @@
+-- 1. Successful Purchase Transaction with Row Lock (FOR UPDATE)
+BEGIN
+ listing_id |      title      | status 
+------------+-----------------+--------
+          1 | iPhone 12 128GB | active
+(1 row)
+
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+INSERT 0 1
+COMMIT
+      title      | status | order_id | order_status | amount | payment_status 
+-----------------+--------+----------+--------------+--------+----------------
+ iPhone 12 128GB | sold   |        5 | paid         | 350.00 | completed
+(1 row)
+
+-- 2. Failed Transaction & Full ROLLBACK (CHECK Constraint Violation)
+BEGIN
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+ERROR:  new row for relation "payments" violates check constraint "payments_amount_check"
+DETAIL:  Failing row contains (6, 6, card, -420.00, completed, 2026-12-04 18:10:27.246774).
+ROLLBACK
+ listing_id |        title         | status 
+------------+----------------------+--------
+          2 | Lenovo ThinkPad T480 | active
+(1 row)
+
+ orders_count 
+--------------
+            5
+(1 row)
+
+-- 3. Partial Rollback with SAVEPOINT
+BEGIN
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+SAVEPOINT
+ERROR:  new row for relation "order_items" violates check constraint "order_items_price_at_purchase_check"
+DETAIL:  Failing row contains (7, 5, 0.00).
+ROLLBACK
+INSERT 0 1
+UPDATE 1
+INSERT 0 1
+COMMIT
+ order_id | listing_id |       title        | status | price_at_purchase 
+----------+------------+--------------------+--------+-------------------
+        7 |          4 | Winter coat size M | sold   |             45.00
+        7 |          6 | Corner sofa        | sold   |            150.00
+(2 rows)
+
+-- 4. Foreign Key Constraint Check
+ERROR:  insert or update on table "orders" violates foreign key constraint "orders_buyer_id_fkey"
+DETAIL:  Key (buyer_id)=(999) is not present in table "users".
+
+-- 5. Transaction Isolation Levels
+ transaction_isolation 
+-----------------------
+ read committed
+(1 row)
+
+BEGIN
+ active_listings 
+-----------------
+              11
+(1 row)
+
+ active_listings 
+-----------------
+              11
+(1 row)
+
+COMMIT
+BEGIN
+ sold_listings 
+---------------
+             7
+(1 row)
+
+COMMIT
+
+-- 6. Atomic PL/pgSQL DO Block & Guard Validation
+DO
+ listing_id |        title         | status 
+------------+----------------------+--------
+         11 | Xiaomi Redmi Note 10 | sold
+(1 row)
+
+ERROR:  Listing 11 is not available
+CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+ orders_count 
+--------------
+            7
+(1 row)
